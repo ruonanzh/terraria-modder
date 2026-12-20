@@ -1,11 +1,16 @@
 # macOS offline client
 
 Tested on Apple Silicon with the Steam build of Terraria 1.4.6.2 (27049944),
-FNA 26.3 and the .NET 9 SDK. Use your own local game installation.
+FNA 26.3 and .NET SDKs 8.0.428, 9.0.321 and 10.0.405. Use your own local game installation.
 This is an experimental single-player build. Steam, multiplayer, Workshop
 and cloud saves are outside the tested path.
 
 ## Build and launch
+
+Install the .NET SDK 8 or later. Run `dotnet --version` in the directory
+where you invoke the build to check which SDK is selected. The build tool
+targets that SDK's major version and uses its bundled Roslyn compiler.
+The host, Core and mods still compile against the installed game and FNA.
 
 Run from the repository root. Change `app` if Steam uses another library.
 
@@ -23,8 +28,7 @@ normal player directory and symbolic links. Reuse the same lab directory
 to keep progress. The smoke test closes the client after the splash screen.
 Check the host and Core logs under `.mintlab/logs/` for errors.
 
-The build uses the SDK compiler against the installed game and FNA references.
-It fetches [Lib.Harmony 2.4.2](https://www.nuget.org/packages/Lib.Harmony/2.4.2)
+The build fetches [Lib.Harmony 2.4.2](https://www.nuget.org/packages/Lib.Harmony/2.4.2)
 from NuGet and verifies its SHA-256. For offline builds pass
 `--harmony /path/to/lib.harmony.2.4.2.nupkg`. The Windows project keeps its
 existing XNA references. No Windows launcher is required on macOS.
@@ -43,6 +47,8 @@ Never put original saves in the lab. Keep a separate backup of all save data.
 Do not redistribute the copied game or dependencies as part of a mod.
 
 ## Development
+
+Run `bash tests/mac-sdk.sh` to check each installed SDK version 8 or later.
 
 The default host in `Host/` calls the Core lifecycle in the offline client.
 For a test build, copy the host to a scratch directory and add the other

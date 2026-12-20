@@ -1,13 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <SdkMajor>$(NETCoreSdkVersion.Split(".")[0])</SdkMajor>
+    <TargetFramework>net$(SdkMajor).0</TargetFramework>
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
-  <!-- Use the SDK compiler. Only the build tool itself targets .NET 9. -->
+  <!-- Use Roslyn from the selected SDK. Game references come from Terraria.app. -->
   <ItemGroup>
     <Reference Include="Microsoft.CodeAnalysis" HintPath="$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.dll" />
     <Reference Include="Microsoft.CodeAnalysis.CSharp" HintPath="$(MSBuildSDKsPath)/../Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll" />
   </ItemGroup>
+  <Target Name="CheckSdkVersion" BeforeTargets="PrepareForBuild">
+    <Error Condition="$(SdkMajor) &lt; 8" Text="Requires .NET SDK 8 or later. Selected SDK $(NETCoreSdkVersion)." />
+  </Target>
 </Project>
