@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using Terraria;
 using Terraria.IO;
+using TerrariaModder.Core.IO;
 using TerrariaModder.Core.Logging;
 
 namespace TerrariaModder.Core.Assets
@@ -12,12 +14,8 @@ namespace TerrariaModder.Core.Assets
     /// <summary>
     /// Save interception for world files.
     ///
-    /// Scans all world chests (Main.chest[0-7999]) for custom items.
-    /// Same pattern as player: extract → write moddata → air → vanilla save → restore.
-    ///
-    /// H1/H2: Uses new mod-keyed format at Main.SavePath/TerrariaModder/worlds/{Name}.json
-    /// H3: One-time migration from legacy .wld.moddata sidecar on first load.
-    /// H2: Preserves items from unloaded mods across saves.
+    /// SaveAndQuit signals unload before the last write. Keep world-owned records
+    /// until a new load starts. The sidecar is stored beside the .wld.
     /// </summary>
     internal static class WorldSavePatches
     {
@@ -25,8 +23,12 @@ namespace TerrariaModder.Core.Assets
         private static ILogger _log;
         private static bool _applied;
         private static bool _worldItemsInjected;
+        private static string _loadedWorld;
+        [ThreadStatic] private static WorldSaveTransaction _transaction;
 
-        private static readonly Dictionary<string, Item> _extractedItems = new Dictionary<string, Item>();
+        // Capture the actual slot arrays. Restoring through Main.chest after a
+        // transition could put the previous world's items into the new world.
+        [ThreadStatic] private static List<(Item[] Slots, int Slot, Item Original)> _extractedItems;
 
         // Items from unloaded mods — preserved across save/load cycles (H2)
         private static List<ModdataFile.ItemEntry> _preservedItems = new List<ModdataFile.ItemEntry>();
@@ -57,10 +59,13 @@ namespace TerrariaModder.Core.Assets
         private static void PatchSaveWorld()
         {
             var worldFileType = typeof(Terraria.IO.WorldFile);
-            // Try all known SaveWorld signatures (varies by Terraria version)
-            var saveMethod = worldFileType.GetMethod("SaveWorld",
-                BindingFlags.Public | BindingFlags.Static, null,
-                new[] { typeof(bool), typeof(bool), typeof(bool) }, null);
+            // Run inside the game's world I/O lock. Skipped autosaves never enter this method.
+            var saveMethod = worldFileType.GetMethod("InternalSaveWorld",
+                BindingFlags.NonPublic | BindingFlags.Static, null,
+                new[] { typeof(bool), typeof(bool), typeof(bool) }, null)
+                ?? worldFileType.GetMethod("SaveWorld",
+                    BindingFlags.Public | BindingFlags.Static, null,
+                    new[] { typeof(bool), typeof(bool), typeof(bool) }, null);
 
             if (saveMethod == null)
                 saveMethod = worldFileType.GetMethod("SaveWorld",
@@ -80,7 +85,8 @@ namespace TerrariaModder.Core.Assets
 
             _harmony.Patch(saveMethod,
                 prefix: new HarmonyMethod(typeof(WorldSavePatches), nameof(SaveWorld_Prefix)),
-                postfix: new HarmonyMethod(typeof(WorldSavePatches), nameof(SaveWorld_Postfix)));
+                postfix: new HarmonyMethod(typeof(WorldSavePatches), nameof(SaveWorld_Postfix)),
+                finalizer: new HarmonyMethod(typeof(WorldSavePatches), nameof(SaveWorld_Finalizer)));
         }
 
         private static void PatchLoadWorld()
@@ -97,6 +103,7 @@ namespace TerrariaModder.Core.Assets
             }
 
             _harmony.Patch(loadMethod,
+                prefix: new HarmonyMethod(typeof(WorldSavePatches), nameof(LoadWorld_Prefix)),
                 postfix: new HarmonyMethod(typeof(WorldSavePatches), nameof(LoadWorld_Postfix)));
         }
 
@@ -104,7 +111,8 @@ namespace TerrariaModder.Core.Assets
 
         private static void SaveWorld_Prefix()
         {
-            _extractedItems.Clear();
+            _transaction = null;
+            _extractedItems = new List<(Item[], int, Item)>();
 
             try
             {
@@ -127,11 +135,9 @@ namespace TerrariaModder.Core.Assets
                             string fullId = ItemRegistry.GetFullId(item.type);
                             if (fullId == null)
                             {
-                                _log?.Warn($"[Save] Custom item type {item.type} in chest_{c}[{s}] has no registered ID - item will be lost on save");
-                                continue;
+                                throw new InvalidDataException($"Unregistered item {item.type} in chest_{c}[{s}]");
                             }
 
-                            string key = $"chest_{c}:{s}";
                             customItems.Add(new ModdataFile.ItemEntry
                             {
                                 Location = $"chest_{c}",
@@ -141,62 +147,35 @@ namespace TerrariaModder.Core.Assets
                                 Prefix = item.prefix,
                                 Favorited = false
                             });
-                            _extractedItems[key] = item;
+                            _extractedItems.Add((chest.item, s, item));
                         }
                     }
                 }
 
-                // Include pending world items in moddata so they persist
+                string worldPath = GetCurrentWorldPath();
+                if (string.IsNullOrEmpty(worldPath))
+                    throw new IOException("Cannot identify the world being saved");
+                if (!string.Equals(worldPath, _loadedWorld, StringComparison.Ordinal))
+                {
+                    // Vanilla can create a new world before its first LoadWorld.
+                    if (customItems.Count == 0) return;
+                    throw new IOException("World changed before its custom items were loaded");
+                }
                 customItems.AddRange(PendingItemStore.GetWorldModdataEntries());
 
-                // Determine world path early (needed for both write and cleanup)
-                string worldPath = GetCurrentWorldPath();
-                if (worldPath == null)
-                {
-                    _log?.Warn("[WorldSavePatches] Could not determine world path");
-                    RestoreAll();
-                    return;
-                }
-
-                string moddataPath = ModdataFile.GetWorldModdataPath(worldPath);
-                if (moddataPath == null)
-                {
-                    _log?.Warn("[WorldSavePatches] Could not determine world moddata path");
-                    RestoreAll();
-                    return;
-                }
-
-                if (customItems.Count == 0 && _preservedItems.Count == 0)
-                {
-                    // Delete stale moddata so deleted pending items don't reappear on next load
-                    ModdataFile.Delete(moddataPath);
-                    _log?.Debug("[WorldSavePatches] No custom items in chests, cleaned up moddata");
-                    return;
-                }
-
-                if (!ModdataFile.Write(moddataPath, customItems, _preservedItems))
-                {
-                    _log?.Error("[WorldSavePatches] Failed to write moddata");
-                    RestoreAll();
-                    return;
-                }
+                _transaction = WorldSaveTransaction.Begin(worldPath, customItems, _preservedItems);
 
                 // Replace extracted items with air so vanilla save doesn't see them
-                foreach (var kvp in _extractedItems)
-                {
-                    var parts = kvp.Key.Split(':');
-                    string chestKey = parts[0]; // "chest_N"
-                    int slot = int.Parse(parts[1]);
-                    int chestIdx = int.Parse(chestKey.Substring(6)); // after "chest_"
-                    Main.chest[chestIdx].item[slot] = new Item();
-                }
+                foreach (var entry in _extractedItems)
+                    entry.Slots[entry.Slot] = new Item();
                 _log?.Info($"[WorldSavePatches] Extracted {customItems.Count} items from chests" +
                     (_preservedItems.Count > 0 ? $" ({_preservedItems.Count} preserved from unloaded mods)" : ""));
             }
             catch (Exception ex)
             {
                 _log?.Error($"[WorldSavePatches] Prefix error: {ex.Message}");
-                RestoreAll();
+                RestoreExtracted();
+                throw;
             }
         }
 
@@ -204,27 +183,39 @@ namespace TerrariaModder.Core.Assets
 
         private static void SaveWorld_Postfix()
         {
-            if (_extractedItems.Count == 0) return;
+            RestoreExtracted();
+            _transaction?.Finish();
+            _transaction = null;
+        }
 
-            try
-            {
-                RestoreAll();
-                _log?.Debug("[WorldSavePatches] Restored items after save");
-            }
-            catch (Exception ex)
-            {
-                _log?.Error($"[WorldSavePatches] Postfix error: {ex.Message}");
-            }
-            finally
-            {
-                _extractedItems.Clear();
-            }
+        private static Exception SaveWorld_Finalizer(Exception __exception)
+        {
+            RestoreExtracted();
+            _transaction = null;
+            return __exception;
+        }
+
+        private static void RestoreExtracted()
+        {
+            if (_extractedItems == null) return;
+            foreach (var entry in _extractedItems)
+                entry.Slots[entry.Slot] = entry.Original;
+            _extractedItems = null;
         }
 
         // ── Load postfix: inject items into chests ──
 
+        private static void LoadWorld_Prefix()
+        {
+            _worldItemsInjected = false;
+            _loadedWorld = null;
+            _preservedItems.Clear();
+            PendingItemStore.ClearWorld();
+        }
+
         private static void LoadWorld_Postfix()
         {
+            if (WorldGen.loadFailed) return;
             if (_worldItemsInjected)
             {
                 _log?.Debug("[WorldSavePatches] Skipping duplicate injection — items already injected for this world load");
@@ -235,6 +226,8 @@ namespace TerrariaModder.Core.Assets
             {
                 string worldPath = GetCurrentWorldPath();
                 if (worldPath == null) { _worldItemsInjected = true; return; }
+                if (_loadedWorld != worldPath) LoadWorld_Prefix();
+                WorldSaveTransaction.Recover(worldPath);
 
                 // H3: One-time migration from legacy sidecar
                 string v2Path = ModdataFile.GetWorldModdataPath(worldPath);
@@ -255,14 +248,12 @@ namespace TerrariaModder.Core.Assets
 
                 var items = ModdataFile.Read(v2Path, loadedModIds, out var preserved);
                 _preservedItems = preserved ?? new List<ModdataFile.ItemEntry>();
+                _loadedWorld = worldPath;
 
                 if (_preservedItems.Count > 0)
                     _log?.Info($"[WorldSavePatches] Preserving {_preservedItems.Count} item(s) from unloaded mod(s)");
 
                 if (items.Count == 0) { _worldItemsInjected = true; return; }
-
-                // Clear previous pending world items
-                PendingItemStore.ClearWorld();
 
                 int injected = 0, skipped = 0;
 
@@ -285,6 +276,7 @@ namespace TerrariaModder.Core.Assets
                                     Favorited = false
                                 });
                             }
+                            else _preservedItems.Add(entry);
                             skipped++;
                             continue;
                         }
@@ -306,7 +298,7 @@ namespace TerrariaModder.Core.Assets
                         else
                         {
                             runtimeType = ItemRegistry.GetRuntimeType(entry.ItemId);
-                            if (runtimeType < 0) { skipped++; continue; }
+                            if (runtimeType < 0) { _preservedItems.Add(entry); skipped++; continue; }
 
                             // Log alias resolution
                             string resolvedId = ItemRegistry.GetFullId(runtimeType);
@@ -392,27 +384,10 @@ namespace TerrariaModder.Core.Assets
         public static void OnWorldUnload()
         {
             _worldItemsInjected = false;
-            _preservedItems.Clear();
+            // LoadWorld_Prefix clears pending and disabled items after the last save.
         }
 
         // ── Helpers ──
-
-        private static void RestoreAll()
-        {
-            foreach (var kvp in _extractedItems)
-            {
-                try
-                {
-                    var parts = kvp.Key.Split(':');
-                    string chestKey = parts[0];
-                    int slot = int.Parse(parts[1]);
-                    int chestIdx = int.Parse(chestKey.Substring(6));
-                    if (chestIdx >= 0 && chestIdx < Main.maxChests && Main.chest[chestIdx]?.item != null)
-                        Main.chest[chestIdx].item[slot] = kvp.Value;
-                }
-                catch { }
-            }
-        }
 
         private static string GetCurrentWorldPath()
         {

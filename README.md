@@ -2,9 +2,15 @@
 
 [![Discord](https://img.shields.io/discord/1467363973526716572?color=5865F2&logo=discord&logoColor=white&label=Discord)](https://discord.gg/VvVD5EeYsK)
 
-A lightweight modding framework for Terraria 1.4.5.8. Launch through TerrariaInjector for modded play or launch Terraria normally for vanilla.
+This fork of [TerrariaModder](https://github.com/Inidar1/terraria-modder) adds an
+[offline macOS client](macOS/README.md) for Terraria 1.4.6.2 on Apple Silicon.
+It also fixes missing chest items after disabling one content mod while another
+is still enabled. See [world save tests](tests/WorldSaves/README.md).
 
-## Download
+Use disposable copies of local saves. Keep the character, world and their mod
+data together. The upstream downloads below do not include this fork's changes.
+
+## Upstream Windows downloads
 
 Install Core and mods with [TerrariaModder Vault](https://www.nexusmods.com/terraria/mods/159), or download Core and individual mods from [Nexus Mods](https://www.nexusmods.com/profile/Inidar/mods).
 
@@ -42,7 +48,7 @@ Each mod's README states whether it is client-only, optional, singleplayer-only,
 
 New mods can inherit <code>ModBase</code> so identity comes from <code>manifest.json</code>. Implement <code>IModLifecycle</code> for content-ready and world load/unload callbacks. Core provides typed configuration, dynamic option lists, keybinds, UI widgets, commands, events, custom items, save support, and multiplayer services.
 
-## Build from source
+## Upstream Windows build
 
 Requirements:
 

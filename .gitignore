@@ -5,6 +5,14 @@ obj/
 
 # Local Terraria link (created by setup.bat)
 Terraria/
+.mintlab/
+*.wld
+*.wld.*
+*.plr
+*.plr.*
+*.moddata
+*.log
+decompiled/
 
 # IDE
 .vs/

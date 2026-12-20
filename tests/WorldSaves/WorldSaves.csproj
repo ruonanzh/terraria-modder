@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Core>../../src/Core</Core>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Core)/Assets/WorldSavePatches.cs;$(Core)/Assets/PendingItemStore.cs;$(Core)/Assets/ModdataFile.cs" />
+    <Compile Include="$(Core)/IO/AtomicFile.cs;$(Core)/Logging/ILogger.cs;$(Core)/Logging/LogLevel.cs" />
+    <Compile Include="$(Core)/IO/WorldSaveTransaction.cs" />
+  </ItemGroup>
+</Project>

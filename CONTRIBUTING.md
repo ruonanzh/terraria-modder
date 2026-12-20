@@ -1,6 +1,8 @@
 # Contributing to TerrariaModder
 
-TerrariaModder targets Terraria 1.4.5.8 on Windows. Contributions to Core or a mod should be built against the current Steam executable and tested through TerrariaInjector.
+For this fork, run [the local save tests](tests/WorldSaves/README.md) after changing Core.
+Follow the [macOS build and smoke test](macOS/README.md) for Apple Silicon.
+The upstream Windows workflow below uses TerrariaInjector.
 
 ## Prerequisites
 

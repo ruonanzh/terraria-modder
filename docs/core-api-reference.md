@@ -1948,10 +1948,12 @@ If no texture is specified, the item uses a default placeholder texture.
 
 ### Save/Load
 
-Custom items are automatically saved and loaded. The framework intercepts the player save process:
-- Before save: custom items are extracted from inventory (replaced with air)
-- Custom item data is stored in a sidecar `.moddata` file next to the player save
-- After save: custom items are restored to their original slots
-- On load: custom items are restored from the sidecar file
+The local character save uses a snapshot. The base game writes ordinary items to
+the player file. Core stores custom items under
+`TerrariaModder/players/<player file stem>.json` in the save directory.
 
-This means custom items persist across game sessions without modifying vanilla save files.
+World chests use `<world>.wld.moddata`. A full chest puts the displaced item
+in the world's pending list. Disabling the item mod preserves its record.
+On the next world load Core clears the previous world's pending and inactive
+records before reading the new ones. Keep the native saves, sidecars and any
+interrupted save journals together. See [local save recovery](../tests/WorldSaves/README.md).

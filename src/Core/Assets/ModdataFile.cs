@@ -16,9 +16,8 @@ namespace TerrariaModder.Core.Assets
     ///
     /// Version 2 (current): mod-keyed JSON at:
     ///   Client: Main.SavePath/TerrariaModder/players/{CharName}.json
-    ///   Client: Main.SavePath/TerrariaModder/worlds/{WorldName}.json
+    ///   Local world: {worldPath}.moddata
     ///   Server: CorePath/player-data/moddata/{guid}.json
-    ///   Server: CorePath/world-data/{WorldName}.json
     ///
     /// Mod-keyed format:
     /// {
