@@ -126,6 +126,10 @@ namespace TerrariaModder.Core.Assets
 
                 if (ContentRegistry.TotalCount == 0)
                 {
+                    // Recipes for vanilla items do not need type extension or save patches.
+                    if (!PluginLoader.IsDedicatedServer)
+                        RecipeRegistrar.ApplyPatches();
+
                     _log?.Info("[AssetSystem] No custom content registered, skipping remaining patches");
                     _patchesApplied = true;
                     return;

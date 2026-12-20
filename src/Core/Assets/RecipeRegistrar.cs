@@ -143,7 +143,7 @@ namespace TerrariaModder.Core.Assets
             if (!string.IsNullOrEmpty(def.Station))
             {
                 int tileType = ResolveTileType(def.Station);
-                if (tileType >= 0)
+                if (tileType >= 0 && tileType < Recipe.TileUsedInRecipes.Length)
                 {
                     recipe.requiredTile = tileType;
                     if (tileType == 13) // Placed Bottle → alchemy
@@ -152,6 +152,7 @@ namespace TerrariaModder.Core.Assets
                 else
                 {
                     _log?.Warn($"[RecipeRegistrar] Cannot resolve station: {def.Station}");
+                    return false;
                 }
             }
 

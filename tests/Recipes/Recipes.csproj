@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Core>../../src/Core</Core>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Core)/Assets/AssetSystem.cs;$(Core)/Assets/RecipeRegistrar.cs;$(Core)/Assets/ItemDefinition.cs;$(Core)/Logging/ILogger.cs;$(Core)/Logging/LogLevel.cs" />
+  </ItemGroup>
+</Project>
