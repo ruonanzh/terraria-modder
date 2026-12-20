@@ -263,7 +263,7 @@ namespace TerrariaModder.Core.UI
             }
 
             // Check if any mod needs restart (non-hot-reload mods with baseline changes)
-            bool anyNeedsRestart = false;
+            bool anyNeedsRestart = PluginLoader.Selection?.Changed == true;
             foreach (var mod in PluginLoader.Mods)
             {
                 if (!ModSupportsHotReload(mod))
@@ -456,10 +456,27 @@ namespace TerrariaModder.Core.UI
             }
         }
 
+        private static bool _selectionWriteFailed;
+
         private static void DrawModsTab(int x, int y, int width, int height)
         {
             var mods = PluginLoader.Mods;
-            int listHeight = height - 85; // Leave room for details panel
+            var selection = PluginLoader.Selection;
+            bool editable = selection?.Writable == true;
+            if (editable)
+            {
+                string notice = _selectionWriteFailed ? "Save failed. Selection unchanged." :
+                    selection.Changed ? "Save and exit to apply changes on restart." : "Changes apply on next launch.";
+                UIRenderer.DrawText(notice, x, y + 4, _selectionWriteFailed ? UIColors.Error : UIColors.TextDim);
+                y += ItemHeight;
+                height -= ItemHeight;
+            }
+            if (mods.Count == 0)
+            {
+                UIRenderer.DrawText("No mods installed.", x, y + 5, UIColors.TextDim);
+                return;
+            }
+            int listHeight = height - 90; // Leave room for details panel
             int visibleItems = listHeight / ItemHeight;
             int maxScroll = Math.Max(0, mods.Count - visibleItems);
             _scrollOffset = Math.Min(_scrollOffset, maxScroll);
@@ -485,6 +502,25 @@ namespace TerrariaModder.Core.UI
                     iconOffset = 24;
                 }
 
+                if (editable)
+                {
+                    int buttonX = x + contentWidth - 120;
+                    bool hover = isHover && UIRenderer.IsMouseOver(buttonX, itemY, 120, ItemHeight - 2);
+                    bool enabled = selection.Contains(mod.Manifest.Id);
+                    UIRenderer.DrawRect(buttonX, itemY, 120, ItemHeight - 2, hover ? UIColors.ItemActiveBg : UIColors.HeaderBg);
+                    UIRenderer.DrawText(enabled ? "[x] Next: On" : "[ ] Next: Off", buttonX + 6, itemY + 5,
+                        enabled ? UIColors.Success : UIColors.Text);
+                    UIRenderer.DrawText("Now: " + (mod.State == ModState.Loaded ? "On" :
+                        mod.State == ModState.Disabled ? "Off" : "Error"), buttonX - 110, itemY + 5,
+                        mod.State == ModState.Loaded ? UIColors.Success : mod.State == ModState.Disabled ? UIColors.TextDim : UIColors.Error);
+                    if (hover && UIRenderer.MouseLeftClick)
+                    {
+                        _selectionWriteFailed = !selection.Toggle(mod.Manifest.Id);
+                        UIRenderer.ConsumeClick();
+                        isHover = false;
+                    }
+                }
+
                 // Status indicator symbol
                 var statusColor = mod.State == ModState.Loaded ? UIColors.Success :
                                   mod.State == ModState.Errored ? UIColors.Error :
@@ -495,9 +531,9 @@ namespace TerrariaModder.Core.UI
                 UIRenderer.DrawTextShadow(statusSymbol, x + 5 + iconOffset, itemY + 5, statusColor);
 
                 // Mod name and version
-                string name = TextUtil.Truncate(mod.Manifest.Name, contentWidth - 110 - iconOffset);
+                string name = TextUtil.Truncate(mod.Manifest.Name, contentWidth - (editable ? 262 : 110) - iconOffset);
                 UIRenderer.DrawTextShadow(name, x + 22 + iconOffset, itemY + 5, UIColors.Text);
-                UIRenderer.DrawText("v" + mod.Manifest.Version, x + contentWidth - 80, itemY + 5, UIColors.TextDim);
+                if (!editable) UIRenderer.DrawText("v" + mod.Manifest.Version, x + contentWidth - 80, itemY + 5, UIColors.TextDim);
 
                 // Click to select
                 if (isHover && UIRenderer.MouseLeftClick)
@@ -524,7 +560,7 @@ namespace TerrariaModder.Core.UI
                     int detailY = y + height - detailHeight;
                     UIRenderer.DrawRect(x, detailY, width, detailHeight, UIColors.HeaderBg);
 
-                    UIRenderer.DrawTextShadow(selectedMod.Manifest.Name, x + 5, detailY + 5, UIColors.Text);
+                    UIRenderer.DrawTextShadow(TextUtil.Truncate(selectedMod.Manifest.Name + (editable ? " v" + selectedMod.Manifest.Version : ""), width - 10), x + 5, detailY + 5, UIColors.Text);
                     UIRenderer.DrawText("by " + selectedMod.Manifest.Author, x + 5, detailY + 22, UIColors.TextDim);
 
                     string status = selectedMod.State.ToString();

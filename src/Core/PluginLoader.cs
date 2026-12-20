@@ -207,6 +207,7 @@ namespace TerrariaModder.Core
 
         private static bool _initialized = false;
         private static readonly List<ModInfo> _mods = new List<ModInfo>();
+        internal static ModSelection Selection { get; private set; }
         private static readonly Dictionary<string, ModInfo> _modsById = new Dictionary<string, ModInfo>();
         private static ILogger _log;
         private static bool _iconsLoaded;
@@ -382,6 +383,10 @@ namespace TerrariaModder.Core
                     LogManager.SuppressConsole = true;
 
                 // Phase 1: Discover mods
+                string mode = Environment.GetEnvironmentVariable("TERRARIAMODDER_MODE");
+                Selection = !IsDedicatedServer && (mode == "player" || mode == "test")
+                    ? new ModSelection(Environment.GetEnvironmentVariable("TERRARIAMODDER_SELECTION"), mode == "player", _log)
+                    : null;
                 DiscoverMods(pluginsDir);
 
                 // Phase 2: Resolve dependencies
@@ -446,7 +451,26 @@ namespace TerrariaModder.Core
                     continue;
                 }
 
-                DiscoverModFromFolder(dir);
+                if (Selection == null) DiscoverModFromFolder(dir);
+                else
+                {
+                    // The launcher stages validated products with root manifests only.
+                    try
+                    {
+                        string path = Path.Combine(dir, "manifest.json");
+                        if (!File.Exists(path)) continue;
+                        var manifest = ManifestParser.Parse(path);
+                        if (string.IsNullOrEmpty(manifest.EntryDll) ||
+                            Path.GetFileName(manifest.EntryDll) != manifest.EntryDll ||
+                            !File.Exists(manifest.DllPath))
+                        {
+                            _log.Error($"Missing or invalid entry DLL in {dir}");
+                            continue;
+                        }
+                        RegisterMod(manifest, null);
+                    }
+                    catch (Exception ex) { _log.Error($"Cannot discover {dir}", ex); }
+                }
             }
 
             _log.Info($"Discovered {_mods.Count} mod(s)");
@@ -537,7 +561,7 @@ namespace TerrariaModder.Core
             }
 
             // Check for duplicate IDs
-            if (_modsById.ContainsKey(manifest.Id))
+            if (Selection == null && _modsById.ContainsKey(manifest.Id))
             {
                 _log.Warn($"Duplicate mod ID '{manifest.Id}', skipping");
                 return;
@@ -576,7 +600,23 @@ namespace TerrariaModder.Core
                 .Select(m => m.Manifest)
                 .ToList();
 
-            var result = resolver.Resolve(manifests);
+            var result = Selection == null ? resolver.Resolve(manifests) : Selection.Resolve(manifests);
+            if (Selection != null)
+            {
+                foreach (var group in manifests.GroupBy(m => m.Id).Where(g => g.Count() > 1))
+                {
+                    _modsById.Remove(group.Key);
+                    _mods.RemoveAll(m => m.Manifest.Id == group.Key);
+                }
+                foreach (var mod in _mods)
+                    if (!Selection.Contains(mod.Manifest.Id)) mod.State = ModState.Disabled;
+                foreach (var pair in result.Incompatibilities)
+                {
+                    var mod = _modsById[pair.Key];
+                    mod.State = ModState.DependencyError;
+                    mod.ErrorMessage = "Incompatible with: " + string.Join(", ", pair.Value);
+                }
+            }
 
             // Mark mods with missing dependencies
             foreach (var kvp in result.MissingDependencies)
@@ -697,7 +737,7 @@ namespace TerrariaModder.Core
         private static void LoadMods()
         {
             var config = CoreConfig.Instance;
-            HashSet<string> enabledIds = GetEnabledModIds(config.CorePath);
+            HashSet<string> enabledIds = Selection == null ? GetEnabledModIds(config.CorePath) : null;
 
             foreach (var modInfo in _mods)
             {
@@ -712,6 +752,17 @@ namespace TerrariaModder.Core
                     continue;
                 }
 
+                if (Selection != null)
+                {
+                    var failed = modInfo.Manifest.Dependencies.Where(id => GetMod(id)?.State != ModState.Loaded).ToList();
+                    if (failed.Count > 0)
+                    {
+                        modInfo.State = ModState.DependencyError;
+                        modInfo.ErrorMessage = "Failed dependencies: " + string.Join(", ", failed);
+                        _log.Error($"[{modInfo.Manifest.Id}] {modInfo.ErrorMessage}");
+                        continue;
+                    }
+                }
                 LoadMod(modInfo);
             }
         }
@@ -733,6 +784,7 @@ namespace TerrariaModder.Core
                 string dllPath = manifest.DllPath;
                 if (string.IsNullOrEmpty(dllPath) || !File.Exists(dllPath))
                 {
+                    if (Selection != null) throw new FileNotFoundException("Missing entry DLL", dllPath);
                     // Try to find DLLs recursively in the folder
                     var dlls = FindDlls(manifest.FolderPath);
                     if (dlls.Count == 0)

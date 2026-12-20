@@ -56,3 +56,31 @@ part of `MacGame` with a `partial void RunChecks(string[] args)` implementation.
 Pass that directory via `--host DIR`. The runner passes the canonical lab
 path as the first argument. Additional arguments follow `--`.
 Wait for the game's save completion callback before loading another world.
+
+## Installed player and isolated tests
+
+For a staged deployment, copy `run-mac.sh`, `build/mac/MintLab.exe` and
+`build/mac/TerrariaModder/core/` under the stable runtime directory. Keep
+their relative paths. Supply absolute paths to the bundle generator.
+
+```sh
+bash macOS/create-player-app.sh "$staging/TerrariaModder.app" "$runtime" "$app" "$userRoot"
+```
+
+The generator requires a new bundle path. The installer promotes the bundle
+after validation. Launch checks Terraria.exe, FNA.dll and mscorlib.dll
+against their deployment hashes. Check `launch.*` under the user root for
+startup errors and skipped installations. The app uses the system shell
+and the game's Mono runtime. It needs no SDK or source checkout.
+
+The app runs `--mode player` with saves under `player/`. It scans
+`TerrariaModder/mods/` for unpacked installations with one declared DLL,
+a manifest and optional PNG files. These checks establish package structure
+only. Install code from trusted sources. F6 saves the next launch selection
+directly to `player/.mintlab/enabled-mods.client.json`.
+
+For isolated tests pass `--mode test`, a separate `--data` path and a
+`--build-dir` containing the test mods and `TerrariaModder/core/enabled-mods.client.json`.
+Read per-mod host records from `logs/host.*` under that build directory.
+Omitting the mode preserves manual lab behavior. Run `bash tests/mac-player.sh`
+for a local launcher test with a mock game executable.

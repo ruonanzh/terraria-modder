@@ -35,6 +35,16 @@ namespace TerrariaModder.Core.IO
                 throw new InvalidDataException("Sidecar must contain exactly one JSON object");
             return result;
         }
+        public static List<object> DeserializeArray(string text)
+        {
+            if (text == null || text.Length > MaxCharacters) throw new InvalidDataException("Invalid JSON length");
+            var parser = new Parser(text);
+            object value = parser.Value(0);
+            parser.White();
+            if (parser.Position != text.Length || !(value is List<object> result))
+                throw new InvalidDataException("Expected exactly one JSON array");
+            return result;
+        }
         public static string Serialize(object value)
         {
             var output = new StringBuilder(); Write(output, value, 0);

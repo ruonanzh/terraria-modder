@@ -97,6 +97,12 @@ internal sealed partial class MacGame : GameMain
     {
         base.LoadContent();
         PluginLoader.OnContentLoaded();
+        if (Environment.GetEnvironmentVariable("TERRARIAMODDER_MODE") == "test")
+        {
+            foreach (var mod in PluginLoader.Mods)
+                Console.WriteLine($"MINT_MOD {mod.Manifest.Id} {mod.Manifest.Version} {mod.State}");
+            Console.WriteLine("MINT_END");
+        }
     }
 
     protected override void Update(GameTime time)
