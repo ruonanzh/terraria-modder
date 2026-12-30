@@ -23,15 +23,10 @@ case "${TERRARIAMODDER_MODE:-}" in
         [[ "$(ls mods)" == mint && -f mods/mint/Item.dll ]] || exit 2
         [[ "$TERRARIAMODDER_SELECTION" == "$1/.mintlab/enabled-mods.client.json" ]]
         [[ ! -e core/enabled-mods.client.json ]]
-        echo "worlds: ${TERRARIAMODDER_WORLDPACKS:-missing} $(cat "$TERRARIAMODDER_WORLDPACKS/lake/world.wld")"
-        [[ ! -e "$1/Worlds" ]]
         echo '[]' > "$TERRARIAMODDER_SELECTION"
         echo stale > core/enabled-mods.client.json ;;
-    test)
-        [[ -f "$TERRARIAMODDER_SELECTION" ]]
-        echo "worlds: ${TERRARIAMODDER_WORLDPACKS:-missing} $(cat "$TERRARIAMODDER_WORLDPACKS/lake/world.wld")"
-        echo test-log ;;
-    "") [[ -z "${TERRARIAMODDER_WORLDPACKS:-}" ]]; echo legacy ;;
+    test) [[ -f "$TERRARIAMODDER_SELECTION" ]]; echo test-log ;;
+    "") echo legacy ;;
     *) exit 1 ;;
 esac
 MOCK
@@ -49,9 +44,6 @@ ln -s / "$mods/linked/assets"
 install_sample extra unknown
 touch "$mods/extra/X.dll"
 install_sample .previous-old mint
-mkdir -p "$base/TerrariaModder/WorldPacks/lake" "$build/TerrariaModder/WorldPacks/lake"
-echo player > "$base/TerrariaModder/WorldPacks/lake/world.wld"
-echo test > "$build/TerrariaModder/WorldPacks/lake/world.wld"
 bundle="$base/TerrariaModder.app"
 bash macOS/create-player-app.sh "$bundle" "$runtime" "$app" "$base"
 plutil -lint "$bundle/Contents/Info.plist"
@@ -59,7 +51,6 @@ for i in 1 2; do
     PATH=/usr/bin:/bin:/usr/sbin:/sbin "$bundle/Contents/MacOS/TerrariaModder"
     [[ "$(cat "$base/player/.mintlab/enabled-mods.client.json")" == '[]' ]]
 done
-grep -F "worlds: $base/TerrariaModder/WorldPacks player" "$base"/player/.mintlab/logs/host.*
 grep -F "Duplicate mod dup:" "$base"/launch.*
 mkdir "$base/.updating"
 if bash "$runtime/run-mac.sh" --mode player --app "$app" --data "$base/player" --mods "$mods"; then exit 1; fi
@@ -70,7 +61,6 @@ echo '{"id":"broken","entry_dll":"Item.dll"}' > "$mods/invalid/manifest.json"
 bash "$runtime/run-mac.sh" --mode player --app "$app" --data "$base/player" --mods "$mods"
 touch "$core/enabled-mods.client.json"
 bash "$runtime/run-mac.sh" --mode test --app "$app" --data "$base/test"
-grep -F "worlds: $build/TerrariaModder/WorldPacks test" "$build"/logs/host.*
 grep test-log "$build"/logs/host.*
 bash "$runtime/run-mac.sh" --app "$app" --data "$base/manual"
 grep legacy "$base/manual"/.mintlab/logs/host.*

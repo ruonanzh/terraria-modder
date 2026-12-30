@@ -79,22 +79,6 @@ a manifest and optional PNG files. These checks establish package structure
 only. Install code from trusted sources. F6 saves the next launch selection
 directly to `player/.mintlab/enabled-mods.client.json`.
 
-### World presets
-
-Place templates under `TerrariaModder/WorldPacks/<project>/<world-id>.wld`
-beside the `mods/` directory. World presets need no mod DLL or F6 selection.
-Use the player app, select a single-player character and open **World Presets**
-on the world selection screen. Choose **Create World**, enter a name and
-submit it. The game adds a new save under `player/Worlds/`. Repeated imports
-use distinct display names and exploration maps. Updating or removing a
-template preserves previously created worlds. Steam starts the original
-game with its own saves.
-
-The test launcher reads templates only from
-`<build-dir>/TerrariaModder/WorldPacks/`. Manual lab launches do not load
-the player's library. Run `dotnet run --project tests/Selection` to check
-template discovery and duplicate names.
-
 For isolated tests pass `--mode test`, a separate `--data` path and a
 `--build-dir` containing the test mods and `TerrariaModder/core/enabled-mods.client.json`.
 Read per-mod host records from `logs/host.*` under that build directory.

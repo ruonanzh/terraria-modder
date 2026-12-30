@@ -41,35 +41,7 @@ try
     Check(Order(a,b,c,c,ok) == "ok", "duplicate");
     Check(Order(x,y,Mod("a","x"),ok) == "ok", "cycle");
     Check(Order(c,z,ok) == "ok", "conflict");
-    string packs = Path.Combine(root.FullName, "WorldPacks");
-    Check(!WorldPresetLibrary.Files(packs).Any(), "no presets on first launch");
-    string Place(string project, string file)
-    {
-        string next = Path.Combine(packs, project, file);
-        Directory.CreateDirectory(Path.GetDirectoryName(next));
-        File.WriteAllText(next, "template");
-        return next;
-    }
-    var island = Place("alpha", "island.wld");
-    var house = Place("alpha", "house.wld");
-    var other = Place("beta", "house.wld");
-    Place("alpha", "house.wld.bak");
-    Place(".staging", "incomplete.wld");
-    Place("alpha", "tmp/unfinished.wld");
-    if (!OperatingSystem.IsWindows())
-    {
-        Directory.CreateSymbolicLink(Path.Combine(packs, "link"), Path.GetDirectoryName(house));
-        File.CreateSymbolicLink(Path.Combine(packs, "beta", "external.wld"), house);
-    }
-    Check(WorldPresetLibrary.Files(packs).SequenceEqual(new[] { house, island, other }), "only direct templates");
-    File.Delete(house);
-    Check(WorldPresetLibrary.Files(packs).SequenceEqual(new[] { island, other }), "removed template disappears");
-    string Name(string proposed, params string[] used) => WorldPresetLibrary.FreeName(proposed, used);
-    Check(Name(" Lake ") == "Lake", "display name");
-    Check(Name("Lake", "LAKE", "Lake (2)") == "Lake (3)", "repeat import");
-    var longName = new string('A', 22) + char.ConvertFromUtf32(0x1F600) + "end";
-    Check(Name(longName, longName) == new string('A', 22) + " (2)", "do not split surrogate pair");
-    Console.WriteLine("PASS selection and world templates");
+    Console.WriteLine("PASS selection");
 }
 finally { root.Delete(true); }
 
