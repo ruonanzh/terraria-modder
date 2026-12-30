@@ -311,6 +311,7 @@ namespace TerrariaModder.Core
                     EventPatches.Initialize(_log);
                     UIColors.Initialize(CoreConfig.Instance.CorePath, _log);
                     ModMenu.Initialize(_log);
+                    WorldPresets.Install(_log);
                 }
                 else
                 {

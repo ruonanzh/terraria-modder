@@ -161,9 +161,11 @@ done
 
 extra=()
 if [[ "$mode" == player ]]; then
-    extra=(TERRARIAMODDER_MODE=player TERRARIAMODDER_SELECTION="$state/enabled-mods.client.json")
+    extra=(TERRARIAMODDER_MODE=player TERRARIAMODDER_SELECTION="$state/enabled-mods.client.json"
+           TERRARIAMODDER_WORLDPACKS="$(dirname "$mods")/WorldPacks")
 elif [[ "$mode" == test ]]; then
-    extra=(TERRARIAMODDER_MODE=test TERRARIAMODDER_SELECTION="$core/enabled-mods.client.json")
+    extra=(TERRARIAMODDER_MODE=test TERRARIAMODDER_SELECTION="$core/enabled-mods.client.json"
+           TERRARIAMODDER_WORLDPACKS="$build/TerrariaModder/WorldPacks")
 fi
 echo "Lab saves: $data"
 echo "Host log: $log"
